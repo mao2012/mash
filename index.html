@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>百度</title>
+<!-- PWA 配置 -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2932E1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="百度">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<!-- 修复：mathlive 本地化 -->
+<script src="mathlive/mathlive.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+html,body{height:100%}
+body{
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background:#f5f7fa;
+    -webkit-tap-highlight-color:transparent;
+    -webkit-user-select:none;
+    user-select:none;
+    overscroll-behavior:none;
+}
+.wrap{max-width:650px;margin:0 auto;background:#fff;padding:20px;min-height:100vh}
+.img-box{width:100%;margin-bottom:16px}
+#questionImg{width:100%;border-radius:8px;display:block}
+.item{margin-bottom:14px}
+label{display:block;margin-bottom:4px;font-weight:500;font-size:15px}
+math-field{
+    width:100%;padding:8px;font-size:18px;
+    border:2px solid #e2e8f0;border-radius:8px;
+    transition:border-color .2s,box-shadow .2s;
+    -webkit-user-select:text;
+    user-select:text;
+}
+math-field:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+/* 错题标红 */
+math-field.wrong{
+    border-color:#ef4444 !important;
+    background:#fef2f2;
+    box-shadow:0 0 0 3px rgba(239,68,68,.12);
+    animation:shake .4s;
+}
+math-field.wrong:focus{border-color:#ef4444 !important;box-shadow:0 0 0 3px rgba(239,68,68,.15)}
+math-field.correct{
+    border-color:#10b981 !important;
+    background:#f0fdf4;
+}
+@keyframes shake{
+    0%,100%{transform:translateX(0)}
+    25%{transform:translateX(-6px)}
+    75%{transform:translateX(6px)}
+}
+input{width:100%;padding:12px 16px;border:2px solid #e2e8f0;border-radius:8px;font-size:16px;-webkit-user-select:text;user-select:text}
+input:focus{outline:none;border-color:#2563eb}
+button{
+    width:100%;padding:14px;border:none;border-radius:10px;
+    background:#2563eb;color:#fff;font-size:17px;font-weight:600;
+    cursor:pointer;margin-top:8px;
+    transition:opacity .15s,transform .1s;
+}
+button:active{transform:scale(.98)}
+button:disabled{background:#94a3b8;cursor:not-allowed;transform:none}
+.tip{margin-top:14px;text-align:center;font-size:15px;min-height:22px;padding:8px;border-radius:8px}
+.tip.ok{color:#065f46;background:#d1fae5}
+.tip.err{color:#991b1b;background:#fee2e2}
+.tip.info{color:#1e40af;background:#dbeafe}
+.debug-box{margin-top:16px;padding:14px;background:#1e293b;color:#e2e8f0;border-radius:8px;font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:break-all;display:none;max-height:400px;overflow-y:auto;-webkit-user-select:text;user-select:text}
+.debug-box.show{display:block}
+.lock-tip{color:#991b1b;background:#fee2e2;padding:12px;border-radius:8px;text-align:center;font-size:15px;margin-bottom:14px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+    <div class="img-box">
+        <img id="questionImg" src="mash.jpeg" alt="题目">
+        <p style="color: #ff0000;">注意！</p>‌‌‌
+        <p>没有的题留空白，只填入最终答案，度数字填数字不填符号°</p>
+        
+    </div>
+    <div class="lock-tip" id="lockTip"></div>
+    <div class="item">
+        <label>(1)</label>
+        <math-field id="q1" virtual-keyboard-mode="onfocus"></math-field>
+    </div>
+    <div class="item">
+        <label>(2)</label>
+        <math-field id="q2" virtual-keyboard-mode="onfocus"></math-field>
+    </div>
+    <div class="item">
+        <label>(3)</label>
+        <math-field id="q3" virtual-keyboard-mode="onfocus"></math-field>
+    </div>
+    <div class="item">
+        <label>(4)</label>
+        <math-field id="q4" virtual-keyboard-mode="onfocus"></math-field>
+    </div>
+    <div class="item">
+        <label>(5)</label>
+        <math-field id="q5" virtual-keyboard-mode="onfocus"></math-field>
+    </div>
+    <div class="item">
+        <label>(6)</label>
+        <math-field id="q6" virtual-keyboard-mode="onfocus"></math-field>
+    </div>
+    <div class="item">
+        <label>(7)</label>
+        <input type="text" id="q7" placeholder="第七题">
+    </div>
+    <button id="submitBtn" onclick="submitCheck()">提交验证</button>
+    <div class="tip" id="tip" style="display:none"></div>
+    <div class="debug-box" id="debugBox"></div>
+</div>
+<script>
+// 跳转逻辑可配置
+const CONFIG = {
+    enableRedirect: true,
+    appScheme: "baiduboxapp://",          // 百度App URL Scheme（安卓/鸿蒙/iOS通用）
+    fallbackUrl: "https://m.baidu.com", // App未安装时回退到百度网页
+    redirectDelay: 1500,
+};
+
+// 唤起百度App，兼容安卓/鸿蒙/iOS（含PWA standalone模式）
+function openBaiduApp(){
+    if(!CONFIG.enableRedirect) return;
+    var scheme = CONFIG.appScheme;
+    var fallback = CONFIG.fallbackUrl;
+    var opened = false;
+
+    // 监听页面隐藏：成功跳转到App时页面会进入后台
+    document.addEventListener('visibilitychange', function(){
+        if(document.hidden) opened = true;
+    });
+    window.addEventListener('pagehide', function(){ opened = true; });
+
+    // 方式1：创建隐藏<a>标签并点击（iOS PWA standalone 最可靠）
+    var a = document.createElement('a');
+    a.href = scheme;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+    // 方式2：同时尝试 location.href（安卓/鸿蒙/普通浏览器）
+    setTimeout(function(){
+        if(!opened) window.location.href = scheme;
+    }, 100);
+
+    // 方式3：超时未跳转说明App未安装，回退到网页
+    setTimeout(function(){
+        if(!opened) window.location.href = fallback;
+    }, 2500);
+}
+
+// 清除所有题目标红/标绿
+function clearMarks(){
+    for(let i=1;i<=6;i++){
+        const el=document.getElementById('q'+i);
+        el.classList.remove('wrong','correct');
+    }
+}
+
+// 显示提示
+function showTip(msg, type){
+    const tip=document.getElementById('tip');
+    tip.style.display='block';
+    tip.className='tip '+type;
+    tip.innerText=msg;
+}
+
+// 输入时清除该题的标红
+for(let i=1;i<=6;i++){
+    document.getElementById('q'+i).addEventListener('input',function(){
+        this.classList.remove('wrong');
+    });
+}
+
+async function submitCheck(){
+    const btn=document.getElementById('submitBtn');
+    const tip=document.getElementById('tip');
+    const debugBox=document.getElementById('debugBox');
+    const lockTip=document.getElementById('lockTip');
+
+    const q1=document.getElementById('q1').getValue('ascii-math');
+    const q2=document.getElementById('q2').getValue('ascii-math');
+    const q3=document.getElementById('q3').getValue('ascii-math');
+    const q4=document.getElementById('q4').getValue('ascii-math');
+    const q5=document.getElementById('q5').getValue('ascii-math');
+    const q6=document.getElementById('q6').getValue('ascii-math');
+    const q7=document.getElementById('q7').value.trim();
+
+    const allEmpty=[q1,q2,q3,q4,q5,q6].every(v=>!v||!v.trim());
+    if(allEmpty&&!q7){
+        showTip("请至少填写一道题的答案","err");
+        return;
+    }
+
+    clearMarks();
+    lockTip.style.display='none';
+    const data={q1,q2,q3,q4,q5,q6,q7};
+    btn.disabled=true;
+    btn.innerText="提交中...";
+    showTip("提交中...","info");
+    debugBox.classList.remove('show');
+
+    try{
+        const res=await fetch('api_submit.php',{
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify(data),
+            signal:AbortSignal.timeout(10000),
+        });
+        const json=await res.json();
+
+        // 调试信息
+        if(json.data&&json.data.debug){
+            let debugText="【SymPy比对调试】\n";
+            json.data.debug.forEach(item=>{
+                debugText+=`\n题${item.question}：`;
+                if(item.skip){
+                    debugText+="跳过校验(标准为空)";
+                }else if(item.parse_fail){
+                    debugText+="⚠️系统解析失败";
+                    debugText+=`\n 用户原始：${item.user_raw}`;
+                    debugText+=`\n 标准原始：${item.std_raw}`;
+                    if(item.sympy)debugText+=`\n 错误：${item.sympy.err}`;
+                }else{
+                    debugText+=item.match?"✅匹配":"❌不匹配";
+                    debugText+=`\n 用户原始：${item.user_raw} →清洗：${item.user_clean}`;
+                    debugText+=`\n 标准原始：${item.std_raw} →清洗：${item.std_clean}`;
+                    if(item.sympy&&item.sympy.ok){
+                        debugText+=`\n SymPy解析 用户=${item.sympy.user_parsed} | 标准=${item.sympy.std_parsed}`;
+                        debugText+=`\n 差值化简=${item.sympy.diff_simplified}`;
+                    }else if(item.sympy&&!item.sympy.ok){
+                        debugText+=`\n SymPy异常：${item.sympy.err}`;
+                    }
+                }
+                debugText+="\n————————";
+            });
+            debugBox.textContent=debugText;
+            debugBox.classList.add('show');
+        }
+
+        if(json.code===1){
+            // 全部正确：所有题目标绿
+            json.data&&json.data.debug&&json.data.debug.forEach(item=>{
+                if(!item.skip){
+                    document.getElementById('q'+item.question).classList.add('correct');
+                }
+            });
+            showTip(json.msg,"ok");
+            if(CONFIG.enableRedirect){
+                setTimeout(openBaiduApp, CONFIG.redirectDelay);
+            }
+        }else if(json.code===2){
+            // 锁定状态
+            if(json.data&&json.data.locked){
+                json.data.locked.forEach(s=>{
+                    const num=parseInt(s.replace(/[()]/g,''));
+                    const el=document.getElementById('q'+num);
+                    if(el)el.classList.add('wrong');
+                });
+            }
+            lockTip.innerText=json.msg;
+            lockTip.style.display='block';
+            showTip(json.msg,"err");
+        }else{
+            // 有错题：从返回信息中解析错题编号并标红
+            if(json.data&&json.data.debug){
+                json.data.debug.forEach(item=>{
+                    const el=document.getElementById('q'+item.question);
+                    if(!el)return;
+                    if(item.skip){
+                        // 跳过的不标色
+                    }else if(item.parse_fail){
+                        el.classList.add('wrong');
+                    }else if(item.match){
+                        el.classList.add('correct');
+                    }else{
+                        el.classList.add('wrong');
+                    }
+                });
+            }else{
+                // 无调试信息时，从msg中解析题号
+                const match=json.msg.match(/[\(（](\d)[\)）]/g);
+                if(match){
+                    match.forEach(m=>{
+                        const num=parseInt(m.replace(/[^\d]/g,''));
+                        const el=document.getElementById('q'+num);
+                        if(el)el.classList.add('wrong');
+                    });
+                }
+            }
+            showTip(json.msg,"err");
+        }
+    }catch(err){
+        showTip("请求异常，请重试","err");
+    }finally{
+        btn.disabled=false;
+        btn.innerText="提交验证";
+    }
+}
+
+// PWA Service Worker 注册
+if('serviceWorker' in navigator){
+    window.addEventListener('load',()=>{
+        navigator.serviceWorker.register('sw.js').catch(()=>{});
+    });
+}
+</script>
+</body>
+</html>
